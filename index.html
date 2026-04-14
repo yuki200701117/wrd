@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Organic Font v5</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#1a1a1e;color:#e8e8e8;height:100vh;overflow:hidden;display:flex;flex-direction:column}
+#app{display:flex;flex-direction:column;height:100%;padding:6px 8px 4px;gap:4px;overflow:hidden}
+.row{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.lbl{font-size:10px;color:#888;white-space:nowrap;letter-spacing:.3px}
+.val{font-size:11px;font-weight:600;min-width:22px;color:#ccc;text-align:center}
+.sep{width:1px;height:18px;background:#333;flex-shrink:0}
+input[type=text],select{height:26px;padding:0 7px;font-size:11px;border:1px solid #333;border-radius:6px;background:#252528;color:#e8e8e8;outline:none}
+input[type=text]:focus,select:focus{border-color:#555}
+input[type=range]{width:60px;cursor:pointer;accent-color:#5b8af5}
+input[type=color]{width:28px;height:26px;padding:1px 2px;border:1px solid #333;border-radius:5px;cursor:pointer;background:none}
+button{height:26px;padding:0 9px;font-size:11px;border:1px solid #333;border-radius:6px;background:#252528;color:#ccc;cursor:pointer;transition:all .15s}
+button:hover{background:#333;color:#fff}
+button.act{background:#3a4a6b;border-color:#5b8af5;color:#8ab4ff}
+button.tool-btn{width:30px;height:26px;padding:0;font-size:13px;display:flex;align-items:center;justify-content:center;border-radius:6px;position:relative}
+button.tool-btn.act{background:#3a4a6b;border-color:#5b8af5}
+button.tool-btn[title]:hover::after{content:attr(title);position:absolute;bottom:-24px;left:50%;transform:translateX(-50%);background:#111;color:#ccc;font-size:10px;padding:2px 6px;border-radius:4px;white-space:nowrap;z-index:999;pointer-events:none}
+#tabs{display:flex;gap:4px;align-items:center;flex-shrink:0}
+#cw{border-radius:10px;overflow:hidden;border:1px solid #2a2a2e;position:relative;flex:1;min-height:200px}
+#cw canvas{display:block;width:100%!important;height:100%!important}
+.badge{font-size:10px;padding:2px 5px;border-radius:4px;background:#252528;color:#888;border:1px solid #333}
+#pdraw{display:none}
+#pdraw.act{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+#ptxt{display:flex;flex-direction:column;gap:4px}
+#ptxt.hid{display:none}
+.hint{font-size:10px;color:#666;padding:2px 6px;border-radius:4px;background:#252528}
+.panel-row{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.hsl-row{display:flex;gap:6px;align-items:center;background:#252528;border:1px solid #333;border-radius:8px;padding:3px 8px;flex-wrap:wrap}
+#selectionBox{position:absolute;border:1.5px dashed #5b8af5;pointer-events:none;display:none;background:rgba(91,138,245,0.08)}
+#toolCursor{position:absolute;pointer-events:none;display:none;width:20px;height:20px;border-radius:50%;border:2px solid #5b8af5;transform:translate(-50%,-50%);transition:width .1s,height .1s}
+.color-fx-row{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+#historyStatus{font-size:10px;color:#555;padding:0 4px}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Tabs -->
+  <div id="tabs">
+    <button id="tab-t" class="act" onclick="switchTab('text')">文字模式</button>
+    <button id="tab-d" onclick="switchTab('draw')">繪圖模式</button>
+    <div class="sep" style="margin:0 2px"></div>
+    <button onclick="clearAll()">清除</button>
+    <div class="sep" style="margin:0 2px"></div>
+    <!-- Tool buttons -->
+    <button class="tool-btn act" id="tool-interact" title="互動 (拉粒子)" onclick="setTool('interact')">✋</button>
+    <button class="tool-btn" id="tool-brush" title="筆刷" onclick="setTool('brush')">🖌</button>
+    <button class="tool-btn" id="tool-eraser" title="橡皮擦" onclick="setTool('eraser')">🧹</button>
+    <button class="tool-btn" id="tool-select" title="框選 (拖曳選取粒子)" onclick="setTool('select')">⬚</button>
+    <button class="tool-btn" id="tool-eyedrop" title="吸取顏色" onclick="setTool('eyedrop')">💉</button>
+    <div class="sep" style="margin:0 2px"></div>
+    <button onclick="undo()" title="Ctrl+Z" style="font-size:10px">↩ 返回</button>
+    <button onclick="redo()" title="Ctrl+Y" style="font-size:10px">↪ 前進</button>
+    <span id="historyStatus"></span>
+    <div class="sep" style="margin:0 2px"></div>
+    <button onclick="saveFile('png-transparent')" style="font-size:10px">💾 PNG透明</button>
+    <button onclick="saveFile('png-white')" style="font-size:10px">💾 PNG白底</button>
+    <button onclick="saveFile('svg')" style="font-size:10px">💾 SVG</button>
+  </div>
+
+  <!-- Text mode panel -->
+  <div id="ptxt">
+    <div class="panel-row">
+      <input type="text" id="txt" value="HELLO" style="flex:1;min-width:80px" placeholder="輸入文字…"/>
+      <select id="tdir"><option value="h">橫排</option><option value="v">直排</option></select>
+      <select id="tden">
+        <option value="gradient">左疏右密</option><option value="center">中心密</option>
+        <option value="edge">邊緣密</option><option value="random">隨機</option>
+      </select>
+      <select id="tanim">
+        <option value="breathe">呼吸</option><option value="wave">波浪</option>
+        <option value="pulse">脈衝</option><option value="drift">漂流</option>
+      </select>
+    </div>
+    <div class="panel-row">
+      <div class="lbl">字體</div>
+      <select id="gfsel" style="flex:1;min-width:80px"></select>
+      <input type="text" id="gfinp" placeholder="Google字體名稱…" style="flex:1;min-width:80px"/>
+      <button onclick="loadGF()">載入</button>
+      <div id="gfbadges" style="display:flex;gap:3px;flex-wrap:wrap"></div>
+      <div class="sep"></div>
+      <div class="lbl">大小</div><input type="range" id="ptsz" min="5" max="18" value="10" step="1"/>
+      <span class="val" id="ptsz-v">10</span>
+      <div class="sep"></div>
+      <div class="lbl">字距</div><input type="range" id="ptsp" min="0" max="60" value="10" step="1"/>
+      <span class="val" id="ptsp-v">10</span>
+      <div class="sep"></div>
+      <div class="lbl">粒子數</div><input type="range" id="ptden" min="50" max="800" value="300" step="10"/>
+      <span class="val" id="ptden-v">300</span>
+    </div>
+  </div>
+
+  <!-- Draw mode panel -->
+  <div id="pdraw">
+    <div class="lbl">筆刷大小</div><input type="range" id="brsz" min="4" max="80" value="24" step="1"/>
+    <span class="val" id="brsz-v">24</span>
+    <div class="sep"></div>
+    <div class="lbl">密度</div><input type="range" id="brdn" min="1" max="30" value="10" step="1"/>
+    <span class="val" id="brdn-v">10</span>
+    <div class="sep"></div>
+    <div class="lbl">粒子大小</div><input type="range" id="drpsz" min="2" max="16" value="6" step="1"/>
+    <span class="val" id="drpsz-v">6</span>
+  </div>
+
+  <!-- Color & FX row -->
+  <div class="color-fx-row">
+    <div class="lbl">顏色模式</div>
+    <select id="cmode">
+      <option value="solid">單色</option><option value="multi">多色索引</option>
+      <option value="h-grad">水平漸層</option><option value="v-grad">垂直漸層</option>
+      <option value="radial">放射漸層</option><option value="diagonal">對角漸層</option>
+      <option value="wave">波浪流動</option><option value="rainbow">彩虹</option>
+      <option value="thermal">熱力圖</option>
+    </select>
+    <input type="color" id="c0" value="#1a7fd4"/>
+    <input type="color" id="c1" value="#e040fb"/>
+    <input type="color" id="c2" value="#ff6b35"/>
+    <input type="color" id="c3" value="#00e5ff"/>
+    <input type="color" id="c4" value="#76ff03"/>
+    <div class="sep"></div>
+    <div class="lbl">特效</div>
+    <select id="fxsel">
+      <option value="none">無</option><option value="glow">霓虹</option>
+      <option value="blur">模糊</option><option value="shadow">投影</option><option value="outline">描邊</option>
+    </select>
+    <div class="lbl">強度</div><input type="range" id="fxamt" min="0" max="100" value="60" step="1" style="width:50px"/>
+    <span class="val" id="fxamt-v">60</span>
+    <div class="lbl">特效色</div>
+    <input type="color" id="fxcol" value="#00e5ff"/>
+    <button id="fxcol-auto-btn" class="act" onclick="toggleFxColorAuto()" style="font-size:10px">自動</button>
+    <div class="sep"></div>
+    <!-- HSL adjustments -->
+    <div class="hsl-row">
+      <div class="lbl">色相</div><input type="range" id="hue-adj" min="-180" max="180" value="0" step="1" style="width:55px"/>
+      <span class="val" id="hue-adj-v">0</span>
+      <div class="lbl">飽和</div><input type="range" id="sat-adj" min="-100" max="100" value="0" step="1" style="width:55px"/>
+      <span class="val" id="sat-adj-v">0</span>
+      <div class="lbl">明度</div><input type="range" id="bri-adj" min="-100" max="100" value="0" step="1" style="width:55px"/>
+      <span class="val" id="bri-adj-v">0</span>
+      <button onclick="resetHSL()" style="font-size:10px;padding:0 6px">重置</button>
+    </div>
+  </div>
+
+  <!-- Selection transform row (hidden unless something selected) -->
+  <div id="sel-row" style="display:none" class="panel-row">
+    <div class="lbl">選取: <span id="sel-count">0</span> 粒子</div>
+    <div class="sep"></div>
+    <button onclick="selTransform('scale+')">放大</button>
+    <button onclick="selTransform('scale-')">縮小</button>
+    <button onclick="selTransform('rot+')">旋轉+</button>
+    <button onclick="selTransform('rot-')">旋轉-</button>
+    <div class="sep"></div>
+    <div class="lbl">移動X</div><input type="number" id="sel-dx" value="0" style="width:48px;height:24px"/>
+    <div class="lbl">Y</div><input type="number" id="sel-dy" value="0" style="width:48px;height:24px"/>
+    <button onclick="applySelMove()">移動</button>
+    <div class="sep"></div>
+    <button onclick="clearSelection()">取消選取</button>
+    <button onclick="deleteSelected()">刪除</button>
+  </div>
+
+  <div id="cw" style="position:relative">
+    <div id="selectionBox"></div>
+    <div id="toolCursor"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+<script>
+// ─── State ───────────────────────────────────────────────────────────────────
+let particles=[],myp5,fr=0,mode='text';
+let totalBW=1,totalBH=1,bOX=0,bOY=0;
+let isDrawing=false;
+let mouseHeld=false,rightHeld=false;
+let mouseCanvasX=0,mouseCanvasY=0;
+let loadedGFonts=[];
+let fontSampleCache={};
+
+// Tool state
+let currentTool='interact'; // interact|brush|eraser|select|eyedrop
+let fxColorAuto=true;
+
+// Selection state
+let selectedParticles=new Set();
+let selBoxStart=null,selBoxEnd=null,selBoxActive=false;
+
+// Undo/Redo history
+let history=[];
+let historyIdx=-1;
+const MAX_HISTORY=30;
+
+const SYSFONT_LIST=['Arial','Helvetica','Georgia','Times New Roman','Courier New','Verdana','Impact','Tahoma','Garamond','Palatino Linotype','Futura','Franklin Gothic','Gill Sans','Optima'];
+
+// ─── Color utils ─────────────────────────────────────────────────────────────
+function h2rgb(h){return[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];}
+function rgb2hex(r,g,b){return'#'+[r,g,b].map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');}
+
+function hsl2rgb(h,s,l){
+  let r,g,b;if(s===0){r=g=b=l;}
+  else{const q=l<.5?l*(1+s):l+s-l*s,p=2*l-q;r=hq(p,q,h+1/3);g=hq(p,q,h);b=hq(p,q,h-1/3);}
+  return[Math.round(r*255),Math.round(g*255),Math.round(b*255)];
+}
+function hq(p,q,t){if(t<0)t+=1;if(t>1)t-=1;if(t<1/6)return p+(q-p)*6*t;if(t<.5)return q;if(t<2/3)return p+(q-p)*(2/3-t)*6;return p;}
+
+function rgb2hsl(r,g,b){
+  r/=255;g/=255;b/=255;
+  const max=Math.max(r,g,b),min=Math.min(r,g,b);
+  let h,s,l=(max+min)/2;
+  if(max===min){h=s=0;}else{
+    const d=max-min;s=l>.5?d/(2-max-min):d/(max+min);
+    if(max===r)h=(g-b)/d+(g<b?6:0);
+    else if(max===g)h=(b-r)/d+2;
+    else h=(r-g)/d+4;
+    h/=6;
+  }
+  return[h,s,l];
+}
+
+function applyHSLAdjust(r,g,b){
+  const hueAdj=parseInt(document.getElementById('hue-adj').value)/360;
+  const satAdj=parseInt(document.getElementById('sat-adj').value)/100;
+  const briAdj=parseInt(document.getElementById('bri-adj').value)/100;
+  if(hueAdj===0&&satAdj===0&&briAdj===0)return[r,g,b];
+  let [h,s,l]=rgb2hsl(r,g,b);
+  h=(h+hueAdj+1)%1;
+  s=Math.max(0,Math.min(1,s+satAdj));
+  l=Math.max(0,Math.min(1,l+briAdj*.5));
+  return hsl2rgb(h,s,l);
+}
+
+function lp(a,b,t){return a+(b-a)*t;}
+function lerpColors(stops,t){
+  t=Math.max(0,Math.min(1,t));
+  const seg=1/(stops.length-1);
+  const i=Math.min(Math.floor(t/seg),stops.length-2);
+  const lt=(t-i*seg)/seg;
+  const a=stops[i],b=stops[i+1];
+  return[Math.round(a[0]+(b[0]-a[0])*lt),Math.round(a[1]+(b[1]-a[1])*lt),Math.round(a[2]+(b[2]-a[2])*lt)];
+}
+function getStops(){return['c0','c1','c2','c3','c4'].map(id=>h2rgb(document.getElementById(id).value));}
+
+function getParticleColor(rx,ry,idx,total){
+  const m=document.getElementById('cmode').value;
+  const stops=getStops();
+  let t=0;
+  if(m==='solid')return stops[0];
+  if(m==='multi')t=idx/Math.max(total-1,1);
+  else if(m==='h-grad')t=rx/Math.max(totalBW,1);
+  else if(m==='v-grad')t=ry/Math.max(totalBH,1);
+  else if(m==='radial'){const cx=totalBW/2,cy=totalBH/2;t=Math.min(1,Math.sqrt((rx-cx)**2+(ry-cy)**2)/Math.max(cx,cy,1));}
+  else if(m==='diagonal')t=Math.min(1,(rx/Math.max(totalBW,1)+ry/Math.max(totalBH,1))/2);
+  else if(m==='wave'){t=(.5+.5*Math.sin(rx/Math.max(totalBW,1)*Math.PI*4+fr*.025+ry/Math.max(totalBH,1)*Math.PI*2));return applyHSLAdjust(...lerpColors(stops,Math.max(0,Math.min(1,t))));}
+  else if(m==='rainbow'){return applyHSLAdjust(...hsl2rgb(((rx/Math.max(totalBW,1)*360+fr*1.5)%360)/360,.9,.58));}
+  else if(m==='thermal'){
+    const nt=rx/Math.max(totalBW,1);
+    const ts=[[0,0,80],[0,0,255],[0,200,255],[0,255,0],[255,255,0],[255,100,0],[255,0,0],[160,0,0]];
+    const si=Math.min(Math.floor(nt*(ts.length-1)),ts.length-2);
+    const sl=nt*(ts.length-1)-si;
+    const A=ts[si],B=ts[si+1];
+    return applyHSLAdjust(Math.round(A[0]+(B[0]-A[0])*sl),Math.round(A[1]+(B[1]-A[1])*sl),Math.round(A[2]+(B[2]-A[2])*sl));
+  }
+  return applyHSLAdjust(...lerpColors(stops,Math.max(0,Math.min(1,t))));
+}
+
+// ─── Font ────────────────────────────────────────────────────────────────────
+function getFontName(){
+  const v=document.getElementById('gfsel').value;
+  if(!v)return null;
+  if(v.startsWith('sys:'))return v.slice(4);
+  if(v.startsWith('gf:'))return v.slice(3);
+  return null;
+}
+
+function sampleFontToPoints(p,text,fontName,targetCount){
+  const cacheKey=fontName+'|'+text+'|'+targetCount;
+  if(fontSampleCache[cacheKey])return fontSampleCache[cacheKey];
+  const W=p.width,H=p.height;
+  const og=p.createGraphics(W,H);
+  og.pixelDensity(1);og.background(0);og.fill(255);og.noStroke();
+  const fontSize=Math.min(H*.75,W/Math.max(text.length,.5)*.85);
+  og.textFont(fontName||'Arial');og.textSize(fontSize);
+  og.textAlign(og.CENTER,og.CENTER);og.text(text,W/2,H/2);
+  og.loadPixels();
+  const pts=[];
+  const step=Math.max(2,Math.floor(Math.sqrt((W*H)/targetCount/3)));
+  for(let y=0;y<H;y+=step)for(let x=0;x<W;x+=step){
+    if(og.pixels[(y*W+x)*4]>60)pts.push({tx:x+Math.random()*step*.5-step*.25,ty:y+Math.random()*step*.5-step*.25});
+  }
+  og.remove();
+  totalBW=W;totalBH=H;bOX=0;bOY=0;
+  fontSampleCache[cacheKey]=pts;
+  return pts;
+}
+
+function buildText(p){
+  const txt=(document.getElementById('txt').value||' ').toUpperCase().slice(0,document.getElementById('tdir').value==='v'?5:10);
+  const targetCount=parseInt(document.getElementById('ptden').value);
+  const fontName=getFontName();
+  const pts=sampleFontToPoints(p,txt,fontName,targetCount);
+  particles=[];totalBW=p.width;totalBH=p.height;bOX=0;bOY=0;
+  const step=Math.max(1,Math.floor(pts.length/targetCount));
+  for(let i=0;i<pts.length;i+=step){
+    const pt=pts[i];const rnd=Math.random();const sz=parseInt(document.getElementById('ptsz').value);
+    const types=['dot_sm','circle_solid','square_solid','circle_hollow','diamond','ring_sq','big_circle','sq_circle_hole'];
+    particles.push({x:Math.random()*p.width,y:Math.random()*p.height,tx:pt.tx,ty:pt.ty,ox:pt.tx,oy:pt.ty,
+      type:types[Math.floor(rnd*types.length)],size:2,tsize:sz*(0.6+rnd*.9),
+      alpha:0,talpha:180+Math.round(rnd*75),speed:.035+Math.random()*.05,
+      phaseOff:Math.random()*Math.PI*2,relX:pt.tx,relY:pt.ty,vx:0,vy:0,exploded:false,selected:false});
+  }
+  fr=0;
+  pushHistory();
+}
+
+function buildDraw(p,cx,cy){
+  const br=parseInt(document.getElementById('brsz').value);
+  const bd=parseInt(document.getElementById('brdn').value);
+  const dps=parseInt(document.getElementById('drpsz').value);
+  totalBW=p.width;totalBH=p.height;bOX=0;bOY=0;
+  for(let i=0;i<bd;i++){
+    const angle=Math.random()*Math.PI*2;
+    const r=Math.pow(Math.random(),.5)*br;
+    const tx=cx+Math.cos(angle)*r,ty=cy+Math.sin(angle)*r;
+    if(tx<1||ty<1||tx>p.width-1||ty>p.height-1)continue;
+    const rnd=Math.random();
+    const types=['circle_solid','dot_sm','square_solid','diamond','circle_hollow'];
+    particles.push({x:tx,y:ty,tx,ty,ox:tx,oy:ty,
+      type:types[Math.floor(rnd*types.length)],size:dps*.4,tsize:dps*(0.5+rnd*.8),
+      alpha:0,talpha:200+Math.round(rnd*55),speed:.05+Math.random()*.05,
+      phaseOff:Math.random()*Math.PI*2,relX:tx,relY:ty,vx:0,vy:0,exploded:false,selected:false});
+  }
+}
+
+// ─── Tool Logic ──────────────────────────────────────────────────────────────
+function setTool(t){
+  currentTool=t;
+  ['interact','brush','eraser','select','eyedrop'].forEach(id=>{
+    const btn=document.getElementById('tool-'+id);
+    if(btn)btn.classList.toggle('act',id===t);
+  });
+  const cw=document.getElementById('cw');
+  const cursors={interact:'default',brush:'crosshair',eraser:'cell',select:'crosshair',eyedrop:'copy'};
+  cw.style.cursor=cursors[t]||'default';
+  if(t!=='select'){clearSelection();}
+}
+
+function eraseAt(cx,cy){
+  const br=parseInt(document.getElementById('brsz').value);
+  particles=particles.filter(s=>{
+    const d=Math.sqrt((s.x-cx)**2+(s.y-cy)**2);
+    return d>br*.5;
+  });
+}
+
+// Eyedrop: sample the rendered color at a pixel
+function eyedropAt(cx,cy){
+  if(!myp5)return;
+  myp5.loadPixels();
+  const x=Math.round(cx),y=Math.round(cy);
+  if(x<0||y<0||x>=myp5.width||y>=myp5.height)return;
+  const idx=(y*myp5.width+x)*4;
+  const r=myp5.pixels[idx],g=myp5.pixels[idx+1],b=myp5.pixels[idx+2];
+  const hex=rgb2hex(r,g,b);
+  document.getElementById('c0').value=hex;
+  document.getElementById('cmode').value='solid';
+}
+
+// ─── Selection ───────────────────────────────────────────────────────────────
+function clearSelection(){
+  selectedParticles.clear();
+  particles.forEach(s=>s.selected=false);
+  document.getElementById('sel-row').style.display='none';
+  document.getElementById('selectionBox').style.display='none';
+  selBoxStart=null;selBoxEnd=null;selBoxActive=false;
+}
+
+function updateSelectionBox(ax,ay,bx,by){
+  const box=document.getElementById('selectionBox');
+  const cw=document.getElementById('cw');
+  const rect=cw.getBoundingClientRect();
+  const scaleX=myp5?myp5.width/rect.width:1;
+  const scaleY=myp5?myp5.height/rect.height:1;
+  const x1=Math.min(ax,bx)/scaleX,y1=Math.min(ay,by)/scaleY;
+  const x2=Math.max(ax,bx)/scaleX,y2=Math.max(ay,by)/scaleY;
+  box.style.display='block';
+  box.style.left=x1+'px';box.style.top=y1+'px';
+  box.style.width=(x2-x1)+'px';box.style.height=(y2-y1)+'px';
+}
+
+function finalizeSelection(ax,ay,bx,by){
+  const x1=Math.min(ax,bx),y1=Math.min(ay,by);
+  const x2=Math.max(ax,bx),y2=Math.max(ay,by);
+  selectedParticles.clear();
+  particles.forEach((s,i)=>{
+    const inBox=s.x>=x1&&s.x<=x2&&s.y>=y1&&s.y<=y2;
+    s.selected=inBox;
+    if(inBox)selectedParticles.add(i);
+  });
+  const cnt=selectedParticles.size;
+  document.getElementById('sel-count').textContent=cnt;
+  document.getElementById('sel-row').style.display=cnt>0?'flex':'none';
+}
+
+function selTransform(op){
+  if(selectedParticles.size===0)return;
+  let cx=0,cy=0;
+  selectedParticles.forEach(i=>{cx+=particles[i].x;cy+=particles[i].y;});
+  cx/=selectedParticles.size;cy/=selectedParticles.size;
+  selectedParticles.forEach(i=>{
+    const s=particles[i];
+    const dx=s.ox-cx,dy=s.oy-cy;
+    if(op==='scale+'){s.ox=cx+dx*1.15;s.oy=cy+dy*1.15;}
+    else if(op==='scale-'){s.ox=cx+dx*.87;s.oy=cy+dy*.87;}
+    else if(op==='rot+'||op==='rot-'){
+      const ang=(op==='rot+'?.15:-.15);
+      const c=Math.cos(ang),ss=Math.sin(ang);
+      s.ox=cx+dx*c-dy*ss;s.oy=cy+dx*ss+dy*c;
+    }
+    s.tx=s.ox;s.ty=s.oy;
+  });
+  pushHistory();
+}
+
+function applySelMove(){
+  const dx=parseFloat(document.getElementById('sel-dx').value)||0;
+  const dy=parseFloat(document.getElementById('sel-dy').value)||0;
+  selectedParticles.forEach(i=>{particles[i].ox+=dx;particles[i].oy+=dy;particles[i].tx+=dx;particles[i].ty+=dy;});
+  document.getElementById('sel-dx').value=0;document.getElementById('sel-dy').value=0;
+  pushHistory();
+}
+
+function deleteSelected(){
+  particles=particles.filter((_,i)=>!selectedParticles.has(i));
+  clearSelection();
+  pushHistory();
+}
+
+// ─── Undo / Redo ─────────────────────────────────────────────────────────────
+function cloneParticles(){return particles.map(s=>({...s}));}
+
+function pushHistory(){
+  history=history.slice(0,historyIdx+1);
+  history.push(cloneParticles());
+  if(history.length>MAX_HISTORY)history.shift();
+  historyIdx=history.length-1;
+  updateHistoryStatus();
+}
+
+function undo(){
+  if(historyIdx<=0)return;
+  historyIdx--;
+  particles=cloneParticlesFrom(history[historyIdx]);
+  clearSelection();updateHistoryStatus();
+}
+
+function redo(){
+  if(historyIdx>=history.length-1)return;
+  historyIdx++;
+  particles=cloneParticlesFrom(history[historyIdx]);
+  clearSelection();updateHistoryStatus();
+}
+
+function cloneParticlesFrom(arr){return arr.map(s=>({...s}));}
+
+function updateHistoryStatus(){
+  document.getElementById('historyStatus').textContent=`${historyIdx+1}/${history.length}`;
+}
+
+// ─── Save / Export ───────────────────────────────────────────────────────────
+function saveFile(type){
+  if(!myp5)return;
+  const W=myp5.width,H=myp5.height;
+  const DPI_SCALE=300/96; // ~3.125x for 300dpi
+  const SW=Math.round(W*DPI_SCALE),SH=Math.round(H*DPI_SCALE);
+
+  if(type==='svg'){
+    // Build SVG from current particle state
+    const fxSel=document.getElementById('fxsel').value;
+    const fxAmt=parseInt(document.getElementById('fxamt').value)/100;
+    const fxCol=fxColorAuto?null:h2rgb(document.getElementById('fxcol').value);
+    let svgParts=[`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`];
+    svgParts.push(`<defs>`);
+    if(fxSel==='glow'){
+      const [fr2,fg,fb]=fxCol||[200,220,255];
+      svgParts.push(`<filter id="glow"><feGaussianBlur stdDeviation="${2+fxAmt*8}" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`);
+    }
+    svgParts.push(`</defs>`);
+    const anim=document.getElementById('tanim').value;
+    for(let idx=0;idx<particles.length;idx++){
+      const s=particles[idx];
+      let [cr,cg,cb]=getParticleColor(s.relX,s.relY,idx,particles.length);
+      const a=Math.min(255,s.alpha);
+      const alpha=(a/255).toFixed(2);
+      const sz=s.size;
+      let attrs='';
+      if(fxSel==='glow')attrs+=' filter="url(#glow)"';
+      if(fxSel==='shadow'){const sd=Math.round(fxAmt*16);attrs+=` style="filter:drop-shadow(${sd}px ${sd}px 0 rgba(0,0,0,.5))"`;}
+      const fill=`rgba(${cr},${cg},${cb},${alpha})`;
+      const stroke=`rgba(${cr},${cg},${cb},${alpha})`;
+      const sw=Math.max(.8,sz*.14);
+      switch(s.type){
+        case 'dot_xs':svgParts.push(`<circle cx="${s.x.toFixed(1)}" cy="${s.y.toFixed(1)}" r="${(sz*.25).toFixed(1)}" fill="${fill}"${attrs}/>`);break;
+        case 'circle_solid':case 'dot_sm':case 'big_circle':
+          svgParts.push(`<circle cx="${s.x.toFixed(1)}" cy="${s.y.toFixed(1)}" r="${(sz*.5).toFixed(1)}" fill="${fill}"${attrs}/>`);break;
+        case 'circle_hollow':
+          svgParts.push(`<circle cx="${s.x.toFixed(1)}" cy="${s.y.toFixed(1)}" r="${(sz*.5).toFixed(1)}" fill="none" stroke="${stroke}" stroke-width="${sw.toFixed(1)}"${attrs}/>`);break;
+        case 'square_solid':case 'big_block':
+          svgParts.push(`<rect x="${(s.x-sz*.5).toFixed(1)}" y="${(s.y-sz*.5).toFixed(1)}" width="${sz.toFixed(1)}" height="${sz.toFixed(1)}" fill="${fill}" rx="1"${attrs}/>`);break;
+        case 'diamond':{const d2=(sz*.5).toFixed(1);
+          svgParts.push(`<polygon points="${s.x.toFixed(1)},${(s.y-sz*.5).toFixed(1)} ${(s.x+sz*.5).toFixed(1)},${s.y.toFixed(1)} ${s.x.toFixed(1)},${(s.y+sz*.5).toFixed(1)} ${(s.x-sz*.5).toFixed(1)},${s.y.toFixed(1)}" fill="${fill}"${attrs}/>`);break;}
+        default:svgParts.push(`<circle cx="${s.x.toFixed(1)}" cy="${s.y.toFixed(1)}" r="${(sz*.5).toFixed(1)}" fill="${fill}"${attrs}/>`);
+      }
+    }
+    svgParts.push(`</svg>`);
+    const blob=new Blob([svgParts.join('\n')],{type:'image/svg+xml'});
+    triggerDownload(URL.createObjectURL(blob),'organic_font.svg');
+    return;
+  }
+
+  // PNG export at 300dpi resolution
+  const offCanvas=document.createElement('canvas');
+  offCanvas.width=SW;offCanvas.height=SH;
+  const ctx=offCanvas.getContext('2d');
+  ctx.scale(DPI_SCALE,DPI_SCALE);
+  if(type==='png-white'){ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);}
+  // redraw particles
+  const fxSel=document.getElementById('fxsel').value;
+  const fxAmt=parseInt(document.getElementById('fxamt').value)/100;
+  const fxColRaw=fxColorAuto?null:h2rgb(document.getElementById('fxcol').value);
+  for(let idx=0;idx<particles.length;idx++){
+    const s=particles[idx];
+    let [cr,cg,cb]=getParticleColor(s.relX,s.relY,idx,particles.length);
+    const a=Math.min(255,s.alpha);
+    const alpha=a/255;
+    const sz=s.size;
+    const sw=Math.max(.8,sz*.14);
+    ctx.save();
+    if(fxSel==='glow'){
+      const [er,eg,eb]=fxColRaw||[cr,cg,cb];
+      ctx.shadowColor=`rgba(${er},${eg},${eb},${.6+fxAmt*.35})`;
+      ctx.shadowBlur=sz*(1.8+fxAmt*4);
+    }else if(fxSel==='shadow'){
+      const sd=Math.round(fxAmt*16);
+      ctx.shadowColor=`rgba(0,0,0,0.55)`;
+      ctx.shadowOffsetX=sd;ctx.shadowOffsetY=sd;
+    }
+    ctx.fillStyle=`rgba(${cr},${cg},${cb},${alpha})`;
+    ctx.strokeStyle=`rgba(${cr},${cg},${cb},${alpha})`;
+    ctx.lineWidth=sw;
+    ctx.translate(s.x,s.y);
+    switch(s.type){
+      case 'dot_xs':ctx.beginPath();ctx.arc(0,0,sz*.25,0,Math.PI*2);ctx.fill();break;
+      case 'circle_solid':case 'dot_sm':case 'big_circle':ctx.beginPath();ctx.arc(0,0,sz*.5,0,Math.PI*2);ctx.fill();break;
+      case 'circle_hollow':ctx.beginPath();ctx.arc(0,0,sz*.5,0,Math.PI*2);ctx.stroke();break;
+      case 'square_solid':case 'big_block':ctx.fillRect(-sz*.5,-sz*.5,sz,sz);break;
+      case 'diamond':ctx.beginPath();ctx.moveTo(0,-sz*.5);ctx.lineTo(sz*.5,0);ctx.lineTo(0,sz*.5);ctx.lineTo(-sz*.5,0);ctx.closePath();ctx.fill();break;
+      default:ctx.beginPath();ctx.arc(0,0,sz*.5,0,Math.PI*2);ctx.fill();
+    }
+    ctx.restore();
+  }
+  offCanvas.toBlob(blob=>{
+    triggerDownload(URL.createObjectURL(blob),`organic_font_300dpi.png`);
+  },'image/png');
+}
+
+function triggerDownload(url,name){
+  const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+
+// ─── FX Color ────────────────────────────────────────────────────────────────
+function toggleFxColorAuto(){
+  fxColorAuto=!fxColorAuto;
+  document.getElementById('fxcol-auto-btn').classList.toggle('act',fxColorAuto);
+  document.getElementById('fxcol').style.opacity=fxColorAuto?.4:1;
+}
+
+// ─── HSL ─────────────────────────────────────────────────────────────────────
+function resetHSL(){
+  ['hue-adj','sat-adj','bri-adj'].forEach(id=>{document.getElementById(id).value=0;document.getElementById(id+'-v').textContent=0;});
+}
+
+// ─── Canvas helpers ───────────────────────────────────────────────────────────
+function getCP(e,p){
+  const r=p.canvas.getBoundingClientRect();
+  return{x:(e.clientX-r.left)*(p.width/r.width),y:(e.clientY-r.top)*(p.height/r.height)};
+}
+
+function explodeAround(cx,cy){
+  const r=120,strength=18;
+  for(const s of particles){
+    const dx=s.x-cx,dy=s.y-cy;const dist=Math.sqrt(dx*dx+dy*dy);
+    if(dist<r&&dist>0.1){const f=Math.pow(1-dist/r,1.2)*strength;const nx=dx/dist,ny=dy/dist;
+      s.vx+=nx*f*(0.7+Math.random()*.6);s.vy+=ny*f*(0.7+Math.random()*.6);s.tx+=nx*f*8;s.ty+=ny*f*8;}
+  }
+}
+
+function drawShape(p,type,px,py,sz,sw,cr,cg,cb,a,isSelected){
+  p.push();p.translate(px,py);
+  if(isSelected){p.push();p.noFill();p.stroke(91,138,245,180);p.strokeWeight(1.5);p.ellipse(0,0,sz+4,sz+4);p.pop();}
+  switch(type){
+    case 'dot_xs':p.noStroke();p.fill(cr,cg,cb,a*.7);p.ellipse(0,0,sz*.5,sz*.5);break;
+    case 'dot_sm':p.noStroke();p.fill(cr,cg,cb,a);p.ellipse(0,0,sz*.75,sz*.75);break;
+    case 'circle_hollow':p.stroke(cr,cg,cb,a);p.strokeWeight(sw);p.noFill();p.ellipse(0,0,sz,sz);break;
+    case 'square_hollow':p.stroke(cr,cg,cb,a);p.strokeWeight(sw);p.noFill();p.rectMode(p.CENTER);p.rect(0,0,sz,sz,1);break;
+    case 'square_solid':p.noStroke();p.fill(cr,cg,cb,a);p.rectMode(p.CENTER);p.rect(0,0,sz,sz,1);break;
+    case 'circle_solid':p.noStroke();p.fill(cr,cg,cb,a);p.ellipse(0,0,sz,sz);break;
+    case 'big_circle':p.noStroke();p.fill(cr,cg,cb,a);p.ellipse(0,0,sz*1.15,sz*1.15);break;
+    case 'big_block':p.noStroke();p.fill(cr,cg,cb,a);p.rectMode(p.CENTER);p.rect(0,0,sz*1.15,sz*1.15,1.5);break;
+    case 'ring_sq':p.stroke(cr,cg,cb,a);p.strokeWeight(sw);p.noFill();p.ellipse(0,0,sz,sz);p.rectMode(p.CENTER);p.rect(0,0,sz*.42,sz*.42,.5);break;
+    case 'diamond':{const d2=sz*.5;p.noStroke();p.fill(cr,cg,cb,a);p.quad(0,-d2,d2,0,0,d2,-d2,0);break;}
+    case 'sq_circle_hole':p.noStroke();p.fill(cr,cg,cb,a);p.rectMode(p.CENTER);p.rect(0,0,sz,sz,1);{const hr=sz*.3;p.erase();p.ellipse(0,0,hr*2,hr*2);p.noErase();}break;
+    default:p.noStroke();p.fill(cr,cg,cb,a);p.ellipse(0,0,sz,sz);
+  }
+  p.pop();
+}
+
+// ─── Utils ───────────────────────────────────────────────────────────────────
+function populateSysFonts(){
+  const sel=document.getElementById('gfsel');
+  const def=document.createElement('option');def.value='';def.textContent='— 選擇字體 —';sel.appendChild(def);
+  SYSFONT_LIST.forEach(f=>{const o=document.createElement('option');o.value='sys:'+f;o.textContent=f;sel.appendChild(o);});
+}
+
+function loadGF(){
+  const name=document.getElementById('gfinp').value.trim();
+  if(!name||loadedGFonts.includes(name))return;
+  const link=document.createElement('link');link.rel='stylesheet';
+  link.href='https://fonts.googleapis.com/css2?family='+encodeURIComponent(name).replace(/%20/g,'+')+'&display=swap';
+  document.head.appendChild(link);
+  loadedGFonts.push(name);
+  const o=document.createElement('option');o.value='gf:'+name;o.textContent=name;
+  document.getElementById('gfsel').appendChild(o);
+  document.getElementById('gfsel').value='gf:'+name;
+  const b=document.createElement('span');b.className='badge';b.textContent=name;
+  document.getElementById('gfbadges').appendChild(b);
+  document.getElementById('gfinp').value='';
+  fontSampleCache={};
+  setTimeout(()=>{if(myp5&&mode==='text')buildText(myp5);},800);
+}
+
+function switchTab(t){
+  mode=t;
+  document.getElementById('tab-t').className=t==='text'?'act':'';
+  document.getElementById('tab-d').className=t==='draw'?'act':'';
+  document.getElementById('ptxt').className=t==='text'?'':'hid';
+  document.getElementById('pdraw').className=t==='draw'?'act':'';
+  if(t==='text'&&myp5){fontSampleCache={};buildText(myp5);}
+  // In draw mode default to brush tool; text mode default to interact
+  if(t==='draw')setTool('brush');
+  else setTool('interact');
+}
+
+function clearAll(){particles=[];selectedParticles.clear();fontSampleCache={};fr=0;pushHistory();}
+
+function rebuildText(){if(mode==='text'&&myp5){fontSampleCache={};buildText(myp5);}}
+
+// ─── p5 setup ─────────────────────────────────────────────────────────────────
+new p5(function(p){
+  myp5=p;
+
+  p.setup=function(){
+    const wrap=document.getElementById('cw');
+    const sw=wrap.offsetWidth||700,sh=Math.max(250,Math.min(440,sw*.5));
+    p.createCanvas(sw,sh).parent('cw');
+    p.canvas.setAttribute('oncontextmenu','return false');
+    populateSysFonts();
+    setTimeout(()=>{buildText(p);},100);
+
+    p.canvas.addEventListener('mousedown',e=>{
+      e.preventDefault();
+      const pos=getCP(e,p);
+      mouseCanvasX=pos.x;mouseCanvasY=pos.y;
+      if(e.button===2){rightHeld=true;explodeAround(pos.x,pos.y);return;}
+      mouseHeld=true;
+      if(currentTool==='brush'&&mode==='draw'){isDrawing=true;buildDraw(p,pos.x,pos.y);}
+      else if(currentTool==='eraser'){eraseAt(pos.x,pos.y);}
+      else if(currentTool==='eyedrop'){eyedropAt(pos.x,pos.y);setTool('interact');}
+      else if(currentTool==='select'){
+        selBoxStart={x:pos.x,y:pos.y};selBoxEnd={x:pos.x,y:pos.y};selBoxActive=true;
+        clearSelection();
+        document.getElementById('selectionBox').style.display='block';
+      }
+    });
+
+    p.canvas.addEventListener('mousemove',e=>{
+      const pos=getCP(e,p);
+      mouseCanvasX=pos.x;mouseCanvasY=pos.y;
+      if(currentTool==='brush'&&mode==='draw'&&isDrawing)buildDraw(p,pos.x,pos.y);
+      else if(currentTool==='eraser'&&mouseHeld)eraseAt(pos.x,pos.y);
+      else if(currentTool==='select'&&selBoxActive&&selBoxStart){
+        selBoxEnd={x:pos.x,y:pos.y};
+        updateSelectionBox(selBoxStart.x,selBoxStart.y,selBoxEnd.x,selBoxEnd.y);
+      }
+    });
+
+    p.canvas.addEventListener('mouseup',e=>{
+      if(e.button===2){rightHeld=false;return;}
+      if(currentTool==='select'&&selBoxActive&&selBoxStart&&selBoxEnd){
+        finalizeSelection(selBoxStart.x,selBoxStart.y,selBoxEnd.x,selBoxEnd.y);
+        document.getElementById('selectionBox').style.display='none';
+        selBoxActive=false;
+      }
+      if(currentTool==='brush'&&isDrawing)pushHistory();
+      mouseHeld=false;isDrawing=false;
+    });
+
+    p.canvas.addEventListener('mouseleave',()=>{mouseHeld=false;rightHeld=false;isDrawing=false;selBoxActive=false;});
+    p.canvas.addEventListener('contextmenu',e=>e.preventDefault());
+
+    p.canvas.addEventListener('touchstart',e=>{
+      e.preventDefault();
+      const pos=getCP(e.touches[0],p);
+      mouseCanvasX=pos.x;mouseCanvasY=pos.y;
+      if(currentTool==='brush'&&mode==='draw'){isDrawing=true;buildDraw(p,pos.x,pos.y);}
+      else mouseHeld=true;
+    },{passive:false});
+    p.canvas.addEventListener('touchmove',e=>{
+      e.preventDefault();
+      const pos=getCP(e.touches[0],p);
+      mouseCanvasX=pos.x;mouseCanvasY=pos.y;
+      if(currentTool==='brush'&&mode==='draw'&&isDrawing)buildDraw(p,pos.x,pos.y);
+      else if(currentTool==='eraser'&&mouseHeld)eraseAt(pos.x,pos.y);
+    },{passive:false});
+    p.canvas.addEventListener('touchend',()=>{mouseHeld=false;isDrawing=false;if(isDrawing)pushHistory();});
+  };
+
+  p.draw=function(){
+    p.background(22,22,26);
+    fr++;
+    const fxSel=document.getElementById('fxsel').value;
+    const fxAmt=parseInt(document.getElementById('fxamt').value)/100;
+    const fxColRaw=fxColorAuto?null:h2rgb(document.getElementById('fxcol').value);
+    const anim=document.getElementById('tanim').value;
+    const MX=mouseCanvasX,MY=mouseCanvasY;
+    const pullR=80;
+
+    if(fxSel==='blur')p.drawingContext.filter=`blur(${Math.round(fxAmt*5)}px)`;
+    else p.drawingContext.filter='none';
+
+    for(let idx=0;idx<particles.length;idx++){
+      const s=particles[idx];
+      const dx=MX-s.x,dy=MY-s.y;
+      const dist=Math.sqrt(dx*dx+dy*dy);
+
+      if(mouseHeld&&currentTool==='interact'){
+        if(dist<pullR){
+          const strength=Math.pow(1-dist/pullR,1.5)*0.22;
+          s.vx+=(dx)*strength;s.vy+=(dy)*strength;
+          s.vx*=.82;s.vy*=.82;
+          s.x+=s.vx;s.y+=s.vy;
+          s.tx=lp(s.tx,s.x+s.vx*2,.12);s.ty=lp(s.ty,s.y+s.vy*2,.12);
+        }else{
+          s.vx*=.88;s.vy*=.88;
+          s.tx=lp(s.tx,s.ox,.025);s.ty=lp(s.ty,s.oy,.025);
+          s.x=lp(s.x,s.tx,s.speed);s.y=lp(s.y,s.ty,s.speed);
+        }
+      }else{
+        s.vx*=.9;s.vy*=.9;
+        s.tx=lp(s.tx,s.ox,.03);s.ty=lp(s.ty,s.oy,.03);
+        s.x=lp(s.x,s.tx,s.speed+Math.abs(s.vx+s.vy)*.01);
+        s.y=lp(s.y,s.ty,s.speed+Math.abs(s.vx+s.vy)*.01);
+      }
+
+      s.size=lp(s.size,s.tsize,s.speed);
+      s.alpha=lp(s.alpha,s.talpha,s.speed*.6);
+
+      const t=fr*.016+s.phaseOff;
+      let wx=0,wy=0,ws=1;
+      const inPull=(mouseHeld&&currentTool==='interact'&&dist<pullR);
+      if(!inPull){
+        if(anim==='breathe'){wx=Math.sin(t)*.7;wy=Math.cos(t*.75)*.6;ws=1+Math.sin(t*1.1)*.055;}
+        else if(anim==='wave'){wy=Math.sin(fr*.02+s.relX*.012)*1.8;wx=Math.cos(fr*.014+s.relY*.01)*.8;}
+        else if(anim==='pulse'){ws=1+Math.sin(fr*.038+s.phaseOff*2)*.14;}
+        else{wx=Math.sin(fr*.009+s.phaseOff)*1.0;wy=Math.cos(fr*.011+s.phaseOff*1.3)*.9;ws=1+Math.sin(fr*.02+s.phaseOff)*.04;}
+      }else{ws=1.2+Math.sin(fr*.08+s.phaseOff)*.15;}
+
+      const px=s.x+wx,py=s.y+wy,sz=s.size*ws,sw2=Math.max(.8,sz*.14);
+      let [cr,cg,cb]=getParticleColor(s.relX,s.relY,idx,particles.length);
+      const a=Math.min(255,s.alpha);
+
+      if(fxSel==='glow'){
+        const [er,eg,eb]=fxColRaw||[cr,cg,cb];
+        const ctx=p.drawingContext;ctx.save();
+        ctx.shadowColor=`rgba(${er},${eg},${eb},${.6+fxAmt*.35})`;
+        ctx.shadowBlur=sz*(1.8+fxAmt*4);
+        drawShape(p,s.type,px,py,sz,sw2,cr,cg,cb,a,s.selected);
+        ctx.restore();
+      }else if(fxSel==='shadow'){
+        const ctx=p.drawingContext,sd=Math.round(fxAmt*16);
+        ctx.save();ctx.shadowColor=`rgba(${Math.round(cr*.25)},${Math.round(cg*.25)},${Math.round(cb*.25)},0.55)`;
+        ctx.shadowOffsetX=sd;ctx.shadowOffsetY=sd;ctx.shadowBlur=0;
+        drawShape(p,s.type,px,py,sz,sw2,cr,cg,cb,a,s.selected);ctx.restore();
+      }else if(fxSel==='outline'){
+        p.push();p.translate(px,py);
+        const [er,eg,eb]=fxColRaw||[cr,cg,cb];
+        p.stroke(er,eg,eb,a*.7);p.strokeWeight(sz*.1+fxAmt*2.5);p.noFill();p.ellipse(0,0,sz+fxAmt*6,sz+fxAmt*6);p.pop();
+        drawShape(p,s.type,px,py,sz,sw2,cr,cg,cb,a,s.selected);
+      }else{
+        drawShape(p,s.type,px,py,sz,sw2,cr,cg,cb,a,s.selected);
+      }
+    }
+    p.drawingContext.filter='none';
+
+    // Cursor indicators
+    if(mouseHeld&&currentTool==='interact'){
+      p.push();p.noFill();p.stroke(120,120,120,60);p.strokeWeight(.5);p.ellipse(MX,MY,pullR*2,pullR*2);p.pop();
+    }
+    if(currentTool==='eraser'){
+      const br=parseInt(document.getElementById('brsz').value);
+      p.push();p.noFill();p.stroke(255,80,80,120);p.strokeWeight(1);p.ellipse(MX,MY,br,br);p.pop();
+    }
+    if(currentTool==='brush'){
+      const br=parseInt(document.getElementById('brsz').value);
+      p.push();p.noFill();p.stroke(91,138,245,100);p.strokeWeight(1);p.ellipse(MX,MY,br,br);p.pop();
+    }
+  };
+
+  p.windowResized=function(){
+    const wrap=document.getElementById('cw');
+    const sw=wrap.offsetWidth||700,sh=Math.max(250,Math.min(440,sw*.5));
+    p.resizeCanvas(sw,sh);fontSampleCache={};if(mode==='text')buildText(p);
+  };
+});
+
+// ─── Event Listeners ─────────────────────────────────────────────────────────
+['txt','tdir','tden'].forEach(id=>document.getElementById(id).addEventListener('change',rebuildText));
+document.getElementById('txt').addEventListener('input',rebuildText);
+document.getElementById('tanim').addEventListener('change',()=>{});
+document.getElementById('gfsel').addEventListener('change',rebuildText);
+
+['ptsz','ptsp','ptden'].forEach(id=>{
+  document.getElementById(id).addEventListener('input',()=>{
+    document.getElementById(id+'-v').textContent=document.getElementById(id).value;rebuildText();
+  });
+});
+['brsz','brdn','drpsz'].forEach(id=>{
+  document.getElementById(id).addEventListener('input',()=>{document.getElementById(id+'-v').textContent=document.getElementById(id).value;});
+});
+document.getElementById('fxamt').addEventListener('input',()=>{document.getElementById('fxamt-v').textContent=document.getElementById('fxamt').value;});
+['hue-adj','sat-adj','bri-adj'].forEach(id=>{
+  document.getElementById(id).addEventListener('input',()=>{document.getElementById(id+'-v').textContent=document.getElementById(id).value;});
+});
+
+// Keyboard shortcuts
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey){
+    if(e.key==='z'&&!e.shiftKey){e.preventDefault();undo();}
+    else if(e.key==='y'||(e.key==='z'&&e.shiftKey)){e.preventDefault();redo();}
+  }
+  // Tool shortcuts
+  if(!e.ctrlKey&&!e.metaKey){
+    if(e.key==='b')setTool('brush');
+    else if(e.key==='e')setTool('eraser');
+    else if(e.key==='v')setTool('interact');
+    else if(e.key==='m')setTool('select');
+    else if(e.key==='i')setTool('eyedrop');
+    else if(e.key==='Delete'||e.key==='Backspace'){if(selectedParticles.size>0){e.preventDefault();deleteSelected();}}
+  }
+});
+
+// Init FX color state
+document.getElementById('fxcol').style.opacity=.4;
+</script>
+</body>
+</html>
